@@ -1,0 +1,21 @@
+earthengine-api
+ipywidgets
+ipyleaflet
+folium
+scikit-learn
+matplotlib
+pandas
+numpy
+# The notebook uses XGBoost on the CPU. This wheel excludes CUDA/NCCL.
+xgboost-cpu
+lightgbm
+jupyter
+notebook
+voila
+gspread
+google-auth
+google-auth-oauthlib
+google-auth-httplib2
+geopandas
+geopy
+catboost

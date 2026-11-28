@@ -1,7 +1,10 @@
+import ast
 import json
 import math
 import subprocess
+from types import SimpleNamespace
 import unittest
+from unittest.mock import Mock
 from monthly_embeddings import BANDS, DATASETS, ROOT, parse_manifest, decode_vector, cosine, validate_metadata
 
 class MonthlySafeguards(unittest.TestCase):
@@ -60,13 +63,47 @@ class MonthlySafeguards(unittest.TestCase):
             "eff62226ac7cbaad15cb9fd3355c19629cf76d2f:alpha_earth_app.ipynb"], text=True))
         with open("alpha_earth_app.ipynb", encoding="utf-8") as f:
             current = json.load(f)
-        self.assertEqual(current["cells"][:len(baseline["cells"])], baseline["cells"])
+        def outside_authentication(cell):
+            source = "".join(cell["source"])
+            before, marker, remainder = source.partition("# SIMPLE EARTH ENGINE AUTHENTICATION\n")
+            if not marker:
+                return cell
+            _, after = remainder.split('print("Welcome to AlphaEarth Land Cover Classifier!")', 1)
+            return {**cell, "source": [before, after]}
+        self.assertEqual(
+            [outside_authentication(cell) for cell in current["cells"][:len(baseline["cells"])]],
+            [outside_authentication(cell) for cell in baseline["cells"]],
+        )
         self.assertEqual(len(current["cells"]), len(baseline["cells"])+1)
         source = "".join(current["cells"][2]["source"])
         self.assertIn("('Top 3', 3), ('Top 5', 5), ('Top 10', 10)", source)
         for cell in current["cells"]:
             if cell["cell_type"] == "code":
                 compile("".join(cell["source"]), "<notebook>", "exec")
+
+    def test_binder_shows_fresh_sign_in_before_asking_for_project(self):
+        with open("alpha_earth_app.ipynb", encoding="utf-8") as f:
+            notebook = json.load(f)
+        source = next("".join(cell["source"]) for cell in notebook["cells"]
+                      if cell["cell_type"] == "code"
+                      and "# SIMPLE EARTH ENGINE AUTHENTICATION\n" in cell["source"])
+        tree = ast.parse(source)
+        setup = next(node for node in tree.body if isinstance(node, ast.Try)
+                     and ast.unparse(node.body[0]) == "ee.Initialize(project=PROJECT_ID)")
+        ee = Mock()
+        ee.Initialize.side_effect = [RuntimeError("project missing"), None]
+        input_project = Mock(return_value="test-earth-engine-project")
+        calls = Mock()
+        calls.attach_mock(ee, "ee")
+        calls.attach_mock(input_project, "input")
+        namespace = {"ee": ee, "input": input_project, "print": Mock(),
+                     "PROJECT_ID": None, "EE_INITIALIZED": False,
+                     "os": SimpleNamespace(environ={"BINDER_REPO_URL": "test"})}
+        exec(compile(ast.Module(body=[setup], type_ignores=[]), "<Binder setup>", "exec"), namespace)
+        self.assertEqual([call[0] for call in calls.mock_calls],
+                         ["ee.Initialize", "ee.Authenticate", "input", "ee.Initialize"])
+        ee.Authenticate.assert_called_once_with(auth_mode="notebook", force=True)
+        self.assertTrue(namespace["EE_INITIALIZED"])
 
 if __name__ == "__main__":
     unittest.main()

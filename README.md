@@ -82,11 +82,12 @@ This repository extends the original app with the following improvements:
 
 1. **Open the notebook** - Click the Binder badge above, or open `alpha_earth_app.ipynb` in a Jupyter environment with Earth Engine authenticated.
 
-2. **Authenticate Earth Engine** - The notebook uses your saved Earth Engine project, or `EE_PROJECT_ID` / `GOOGLE_CLOUD_PROJECT` if set. On Binder, run all notebook cells, enter your own Earth Engine-enabled Google Cloud project ID when prompted, and follow the notebook sign-in instructions. Credentials from your computer are not available in a fresh Binder session. The original developer’s project is not hard-coded.
+2. **Authenticate Earth Engine** - Run all notebook cells and follow Google Earth Engine sign-in if prompted. The notebook uses the project saved during sign-in. Set `EE_PROJECT_ID` or `GOOGLE_CLOUD_PROJECT` to use a different project. Credentials from your computer are not available in a fresh Binder session. The original developer’s project is not hard-coded.
 
-3. **Select your country** - Choose the country you are currently in from the dropdown. The map will automatically recenter to that country.
+3. **Select a time resolution** - Choose **Monthly** for a published point series. For **Yearly** classification, set **Year From** and **Year To** to the same year or to a range from 2017 to 2024, then select your country. The map centers on that country.
 
-4. **Define your region of interest** - Either:
+4. **Define your region of interest** in Yearly mode using any of these options:
+   - Upload a zipped shapefile or GeoJSON with **Upload Study Area**
    - Use the rectangle or polygon drawing tool on the map, or
    - Type a location name in the search box and click **Go**, then draw, or
    - Enter coordinates directly in the Min Lon / Min Lat / Max Lon / Max Lat boxes and click **Apply**
@@ -95,9 +96,7 @@ This repository extends the original app with the following improvements:
 
 6. **Configure algorithm settings**:
    - *Algorithm* - Pick one of the nine classifiers or select **All Algorithms** to compare all nine using the same samples and split
-   - *Year From / Year To* - Set a single year or a range (2017-2024)
    - *Show top N* - Choose how many embedding layers to display on the results map (3, 5, or 10; default 5)
-   - *Resolution* - Yearly. Annual samples retain the selected embedding year and the fixed 2020 reference year
 
 7. **Run the analysis** - Click **RUN ANALYSIS**. A progress bar tracks sampling, training, and map generation.
 
@@ -163,7 +162,7 @@ Run `python validate_methods.py` for the saved-sample comparison and `python val
 
 ## Monthly AlphaEarth public samples
 
-A separate, collapsed **Monthly AlphaEarth samples** panel reads the official King County January-June 2025 series and Meloland November 15, 2025-May 15, 2026 series. Select the dataset, enter a point within its coverage, then choose **Read monthly point**. The annual application and its Top 5 default are unchanged.
+In the app, set **Time resolution** to **Monthly**. Choose the official King County January–June 2025 series or the Meloland November 15, 2025–May 15, 2026 series, enter a point within its coverage, and choose **Read monthly point**. Switch to **Yearly** to choose years, set a study area, and run classification. The app retains each mode’s inputs while you switch.
 
 The panel exports all six intervals and all 64 decoded embedding axes, with source tiles, exact inclusive-start/exclusive-end dates, model/data versions, manifest fingerprint and sampling grid. It plots cosine distance from the first published interval and reports similarity to the immediately preceding interval. Missing pixels remain missing; the baseline never silently shifts to a later month. This is point-level embedding monitoring, not monthly land-cover classification, a global monthly dataset, or a daily product. No classifiers run in this panel. Changes in embedding similarity are descriptive, not proof of a particular physical change.
 

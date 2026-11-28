@@ -105,16 +105,41 @@ class Corrections(unittest.TestCase):
         self.assertEqual([x[0] for x in allvals],bands)
         self.assertAlmostEqual(sum(x[1] for x in allvals),100.)
 
-    def test_annual_only_controls_and_reference_notice(self):
-        s=notebook_source()
-        self.assertIn("options=['Yearly']",s)
-        self.assertNotIn("_r2['month']",s)
-        self.assertNotIn("_r2['date']",s)
-        self.assertIn('fixed ESA WorldCover 2020 reference',s)
+    def test_annual_samples_keep_their_fixed_reference(self):
+        source = notebook_source()
+        self.assertNotIn("_r2['month']", source)
+        self.assertNotIn("_r2['date']", source)
+        self.assertIn('fixed ESA WorldCover 2020 reference', source)
+
+    def test_time_resolution_switches_controls_and_retains_years(self):
+        namespace = app_definitions()
+        app = namespace['AlphaEarthApp'](None)
+        displayed = []
+        namespace['display'] = displayed.append
+        app.display_app()
+        selector, mode_controls = displayed[0].children[-2:]
+        self.assertIs(selector, app.temporal_res_dropdown)
+        self.assertEqual(tuple(selector.options), ('Yearly', 'Monthly'))
+        self.assertEqual(selector.value, 'Yearly')
+        yearly, = mode_controls.children
+        self.assertIn(app.year_from_dropdown, yearly.children[0].children)
+        app.year_from_dropdown.value = 2022
+
+        selector.value = 'Monthly'
+        monthly, = mode_controls.children
+        self.assertIn('King County', monthly.children[1].label)
+        self.assertEqual(monthly.children[3].description, 'Read monthly point')
+        monthly.children[1].index = 1
+
+        selector.value = 'Yearly'
+        self.assertEqual(mode_controls.children, (yearly,))
+        self.assertEqual(app.year_from_dropdown.value, 2022)
+        selector.value = 'Monthly'
+        self.assertEqual(mode_controls.children, (monthly,))
+        self.assertIn('Meloland', monthly.children[1].label)
 
     def test_widgets_construct_and_manual_bounds_clear_geometry(self):
-        ns=app_definitions();app=ns['AlphaEarthApp'](None)
-        self.assertEqual(tuple(app.temporal_res_dropdown.options),('Yearly',))
+        app = app_definitions()['AlphaEarthApp'](None)
         app.drawn_geometry={'old':1};app.upload_geojson={'old':1};app.upload_ee_geom='old'
         app.min_lon_input.value=28;app.min_lat_input.value=40
         app.max_lon_input.value=29;app.max_lat_input.value=41

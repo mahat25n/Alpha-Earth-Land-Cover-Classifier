@@ -1,8 +1,5 @@
-"""Public monthly AlphaEarth sample explorer. No classifier fitting or annual fallback."""
-import base64
-import csv
+"""Read and validate the published monthly AlphaEarth point series."""
 import hashlib
-import io
 import json
 import math
 from collections import defaultdict
@@ -148,68 +145,3 @@ def sample_series(dataset, longitude, latitude):
         row["distance_to_first_interval"] = None if similarity is None else 1 - similarity
         row.update(zip(BANDS, vectors[i] if vectors[i] is not None else [None]*64))
     return rows
-
-
-def monthly_panel():
-    import ipywidgets as widgets
-    from IPython.display import display, HTML, clear_output
-    dataset = widgets.Dropdown(options=[(v[0], k) for k, v in DATASETS.items()],
-                               description="Dataset:", layout=widgets.Layout(width="95%"))
-    lon = widgets.BoundedFloatText(value=-122.33, min=-180, max=180, description="Longitude:", continuous_update=True)
-    lat = widgets.BoundedFloatText(value=47.60, min=-90, max=90, description="Latitude:", continuous_update=True)
-    run = widgets.Button(description="Read monthly point", icon="calendar",
-                         layout=widgets.Layout(width="200px"))
-    output = widgets.Output()
-    def choose(change):
-        lon.value, lat.value = ((-122.33, 47.60) if dataset.value == "king_county_2025_monthly"
-                               else (-115.43, 32.80))
-        output.clear_output()
-    dataset.observe(choose, names="value")
-    def clicked(_):
-        run.disabled = True
-        with output:
-            clear_output(wait=True)
-            try:
-                rows = sample_series(dataset.value, lon.value, lat.value)
-                import pandas as pd
-                frame = pd.DataFrame(rows)
-                display(frame[["start_inclusive", "end_exclusive", "status",
-                               "cosine_to_first_interval", "cosine_to_previous_interval"]])
-                if not any(r["status"] == "valid" for r in rows):
-                    print("No valid monthly pixels at this point. Choose a point inside the selected sample area.")
-                elif rows[0]["status"] != "valid":
-                    print("The first interval is missing here. Baseline comparisons remain blank.")
-                else:
-                    import matplotlib.pyplot as plt
-                    fig, ax = plt.subplots(figsize=(9, 3.5), constrained_layout=True)
-                    x = [r["start_inclusive"] for r in rows]
-                    y = [r["distance_to_first_interval"] if r["distance_to_first_interval"] is not None
-                         else float("nan") for r in rows]
-                    ax.plot(x, y, "o-", color="black")
-                    ax.set_ylabel("1 - cosine similarity")
-                    ax.set_xlabel("Interval start (end dates shown above)")
-                    ax.set_title("Embedding distance from first published interval")
-                    ax.tick_params(axis="x", rotation=30)
-                    display(fig)
-                    plt.close(fig)
-                payload = base64.b64encode(frame.to_csv(index=False).encode()).decode()
-                display(HTML('<a download="monthly_alphaearth_point.csv" href="data:text/csv;base64,'
-                             + payload + '">Download monthly point CSV</a>'))
-            except Exception as exc:
-                print("Monthly data could not be read: " + str(exc))
-                print("No annual substitute or invented dates were used. Annual controls remain available.")
-            finally:
-                run.disabled = False
-    run.on_click(clicked)
-    intro = widgets.HTML(
-        "<p>Published monthly samples only. Enter a point inside King County or Meloland. "
-        "All six published intervals are retained; missing pixels stay blank. "
-        "This uses all 64 embedding axes and does not fit classifiers or validate land-cover change. "
-        "Monthly and annual model versions must not be compared directly.</p>"
-        '<p><a href="' + GUIDE + '" target="_blank">Google sample coverage and dates</a></p>'
-        "<p>Custom Satellite Embeddings from AlphaEarth Foundations are produced by Google and Google DeepMind. CC-BY 4.0.</p>"
-    )
-    panel = widgets.Accordion(children=[widgets.VBox([intro, dataset, widgets.HBox([lon, lat]), run, output])],
-                              selected_index=None)
-    panel.set_title(0, "Monthly AlphaEarth samples")
-    return panel

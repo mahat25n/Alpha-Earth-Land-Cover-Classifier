@@ -58,30 +58,35 @@ class MonthlySafeguards(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_metadata("king_county_2025_monthly", "2025-01-01", "2025-02-01", meta)
 
-    def test_existing_notebook_preserved(self):
-        baseline = json.loads(subprocess.check_output(["git", "show",
-            "eff62226ac7cbaad15cb9fd3355c19629cf76d2f:alpha_earth_app.ipynb"], text=True))
-        with open("alpha_earth_app.ipynb", encoding="utf-8") as f:
-            current = json.load(f)
-        def outside_authentication(cell):
-            source = "".join(cell["source"])
-            before, marker, remainder = source.partition("# SIMPLE EARTH ENGINE AUTHENTICATION\n")
-            if not marker:
-                return cell
-            _, after = remainder.split('print("Welcome to AlphaEarth Land Cover Classifier!")', 1)
-            return {**cell, "source": [before, after]}
-        self.assertEqual(
-            [outside_authentication(cell) for cell in current["cells"][:len(baseline["cells"])]],
-            [outside_authentication(cell) for cell in baseline["cells"]],
-        )
-        self.assertEqual(len(current["cells"]), len(baseline["cells"])+1)
+    def test_notebook_ends_with_the_original_app_launch(self):
+        baseline = json.loads(subprocess.check_output([
+            "git", "show", "eff62226ac7cbaad15cb9fd3355c19629cf76d2f:alpha_earth_app.ipynb",
+        ], encoding="utf-8"))
+        with open("alpha_earth_app.ipynb", encoding="utf-8") as notebook_file:
+            current = json.load(notebook_file)
+
+        self.assertEqual(len(current["cells"]), len(baseline["cells"]))
+        self.assertEqual(current["cells"][:2], baseline["cells"][:2])
+        self.assertEqual(current["cells"][-1], baseline["cells"][-1])
+        self.assertEqual("".join(current["cells"][-1]["source"]).strip().splitlines()[-1],
+                         "app.display_app()")
+
+        def annual_methods(notebook):
+            source = "".join(notebook["cells"][2]["source"])
+            app = next(node for node in ast.parse(source).body
+                       if isinstance(node, ast.ClassDef) and node.name == "AlphaEarthApp")
+            presentation = {"create_widgets", "display_app", "create_monthly_controls"}
+            return {method.name: ast.dump(method) for method in app.body
+                    if isinstance(method, ast.FunctionDef) and method.name not in presentation}
+
+        self.assertEqual(annual_methods(current), annual_methods(baseline))
         source = "".join(current["cells"][2]["source"])
         self.assertIn("('Top 3', 3), ('Top 5', 5), ('Top 10', 10)", source)
         for cell in current["cells"]:
             if cell["cell_type"] == "code":
                 compile("".join(cell["source"]), "<notebook>", "exec")
 
-    def test_binder_shows_fresh_sign_in_before_asking_for_project(self):
+    def test_binder_reuses_the_sign_in_project_without_a_second_prompt(self):
         with open("alpha_earth_app.ipynb", encoding="utf-8") as f:
             notebook = json.load(f)
         source = next("".join(cell["source"]) for cell in notebook["cells"]
@@ -91,8 +96,8 @@ class MonthlySafeguards(unittest.TestCase):
         setup = next(node for node in tree.body if isinstance(node, ast.Try)
                      and ast.unparse(node.body[0]) == "ee.Initialize(project=PROJECT_ID)")
         ee = Mock()
-        ee.Initialize.side_effect = [RuntimeError("project missing"), None]
-        input_project = Mock(return_value="test-earth-engine-project")
+        ee.Initialize.side_effect = [RuntimeError("credentials missing"), None]
+        input_project = Mock(side_effect=AssertionError("Unexpected project prompt"))
         calls = Mock()
         calls.attach_mock(ee, "ee")
         calls.attach_mock(input_project, "input")
@@ -101,8 +106,10 @@ class MonthlySafeguards(unittest.TestCase):
                      "os": SimpleNamespace(environ={"BINDER_REPO_URL": "test"})}
         exec(compile(ast.Module(body=[setup], type_ignores=[]), "<Binder setup>", "exec"), namespace)
         self.assertEqual([call[0] for call in calls.mock_calls],
-                         ["ee.Initialize", "ee.Authenticate", "input", "ee.Initialize"])
+                         ["ee.Initialize", "ee.Authenticate", "ee.Initialize"])
         ee.Authenticate.assert_called_once_with(auth_mode="notebook", force=True)
+        ee.Initialize.assert_called_with(project=None)
+        input_project.assert_not_called()
         self.assertTrue(namespace["EE_INITIALIZED"])
 
 if __name__ == "__main__":
